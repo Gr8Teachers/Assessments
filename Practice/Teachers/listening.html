@@ -143,8 +143,10 @@ table.cl{margin:0 0 .8rem}table.cl td{vertical-align:top}
         <button type="button" class="btn ghost small" id="btnSaveAll">Save all students</button>
         <button type="button" class="btn ghost small" id="btnSendPc2">Send to computer</button>
         <button type="button" class="btn ghost small" id="btnOpen">Open saved file</button>
+        <button type="button" class="btn ghost small" id="btnCombine">Combine students</button>
         <input type="file" id="inOpen" accept=".json,application/json" hidden>
       </div>
+      <div id="combineBox" hidden style="margin-top:.6rem;border-top:1px solid var(--line);padding-top:.5rem"><p class="hint" id="combineHint" style="margin:0 0 .4rem"></p><div id="combineList" style="display:flex;flex-direction:column;gap:.35rem"></div><button type="button" class="btn ghost small" id="combineCancel" style="margin-top:.4rem">Cancel</button></div>
       <p class="status" id="sideMsg"></p>
     </div>
   </aside>
@@ -456,6 +458,26 @@ function lenientJSON(t) {
   }
   return null;
 }
+/* ---------- find the student a code belongs to ---------- */
+/* Part 2 and Part 3 can come from different phones, so the name may be typed a little differently. */
+function normName(s) { return String(s || "").normalize("NFKC").toLowerCase().replace(/[’'`.\-]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim(); }
+function wordsKey(s) { return normName(s).split(" ").sort().join(" "); }
+function normNum(s) { return String(s || "").replace(/\D/g, ""); }
+function nameLooksBroken(s) { return /[?\u0080-\u00bf\u00c3\u00c5\u00c6\u00cb]/.test(String(s || "")); }
+function findRec(d) {
+  const n = normName(d.n), w = wordsKey(d.n), id = normNum(d.id);
+  let m = RECS.filter(x => normName(x.n) === n && normNum(x.id) === id);
+  if (m.length) return {r: m[0]};
+  if (id.length >= 5) {
+    m = RECS.filter(x => normNum(x.id) === id);
+    if (m.length === 1) return {r: m[0], why: "number", note: normName(m[0].n) === n ? "" : " Joined with " + m[0].n + " (same student number; this code says \u201c" + d.n + "\u201d)."};
+  }
+  m = RECS.filter(x => wordsKey(x.n) === w && (!normNum(x.id) || !id || normNum(x.id) === id));
+  if (w && m.length === 1) return {r: m[0], why: "name", note: normNum(m[0].id) === id ? "" : " Joined with " + m[0].n + " (same name)."};
+  m = RECS.filter(x => wordsKey(x.n) === w);
+  if (w && m.length) return {note: " There is already a " + m[0].n + " with a different student number. If this is the same student, use Combine students."};
+  return {};
+}
 function addFromCode(text) {
   text = String(text || "").trim();
   if (text.includes("#re=")) return {err: "This is a second attempt code. The student scans it with their phone"};
@@ -464,8 +486,7 @@ function addFromCode(text) {
   if (!d) return {err: "The code could not be read. Ask the student to open their answer sheet again and show you the new code. (" + CODEINFO + ")"};
   if (d.a !== ASMT.code) return {err: "This code is for a different assessment (" + d.a + ")."};
   if ((d.v || 1) < 2) return {err: "This code is from an older answer sheet. Ask the student to open the link again, check their answers and press Finish."};
-  const keyOf = r => (String(r.n || "").trim().toLowerCase() + "|" + String(r.id || "").trim());
-  let r = RECS.find(x => keyOf(x) === keyOf(d)), updated = !!r;
+  const found = findRec(d); let r = found.r, updated = !!r;
   if (d.t === 2) {
     if (!r) return {err: "This is a second attempt, but " + (d.n || "this student") + " is not in your list. Open your saved file first, or scan their first attempt."};
     const ids = Array.isArray(r.redo) && r.redo.length ? r.redo : Object.keys(d.x || {});
@@ -478,7 +499,8 @@ function addFromCode(text) {
   }
   const got = String(d.p || ALLP);
   if (!r) { r = {rid: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), over: {}, result: "", comments: "", commentsAuto: true, ra: false, raText: "", assessor: "", date: today(), x: {}, parts: ""}; RECS.push(r); }
-  r.n = d.n; r.id = d.id; r.finished = d.f; r.scanned = new Date().toISOString(); if (d.g) r.sig = d.g;
+  if (!updated || nameLooksBroken(r.n)) { r.n = d.n; r.id = d.id; } else if (!normNum(r.id) && normNum(d.id)) r.id = d.id;
+  r.finished = d.f; r.scanned = new Date().toISOString(); if (d.g) r.sig = d.g;
   r.x = r.x || {}; r.over = r.over || {};
   /* only replace the answers (and your changed marks) for the part or parts in this code */
   ALLQ.filter(q => got.includes(partOfQ(q))).forEach(q => {
@@ -489,7 +511,7 @@ function addFromCode(text) {
   r.lastGot = got;
   if (r.commentsAuto !== false) { r.comments = autoComments(r); r.commentsAuto = true; }
   save(); select(r);
-  return {rec: r, updated, got};
+  return {rec: r, updated, got, note: found.note || ""};
 }
 function gotLabel(got, second) { return (got.length > 1 || PARTS.length === 1 ? "" : " (" + partName(got) + ")") + (second ? " (second attempt)" : ""); }
 
@@ -554,7 +576,7 @@ async function gotCode(text, old) {
   const r = addFromCode(await expandCode(text));
   if (r.err) { setMsg(SCAN.where, r.err.replace(/([^.])$/, "$1."), "warn"); return; }
   const s = score(r.rec);
-  setMsg(SCAN.where, (r.updated ? "Updated " : "Added ") + r.rec.n + gotLabel(r.got, r.second) + (allDone(r.rec) ? ": " + s.qs + " of " + s.qn + " questions correct." : ": waiting for " + missingParts(r.rec).join(" and ") + ".") + (old ? OLDNOTE : "") + (SCAN.where === "#redoMsg" ? "" : " Scan the next student, or press Stop scanning."), "ok");
+  setMsg(SCAN.where, (r.updated ? "Updated " : "Added ") + r.rec.n + gotLabel(r.got, r.second) + (allDone(r.rec) ? ": " + s.qs + " of " + s.qn + " questions correct." : ": waiting for " + missingParts(r.rec).join(" and ") + ".") + (old ? OLDNOTE : "") + (r.note || "") + (SCAN.where === "#redoMsg" ? "" : " Scan the next student, or press Stop scanning."), "ok");
   if (SCAN.where === "#redoMsg" && r.second) stopScan();
   const box = $("#camBox"); box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
   try { const ac = new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + .15); } catch (e) {}
@@ -594,18 +616,18 @@ async function decodeImage(file) {
 async function addPictures(files) {
   files = Array.from(files || []).filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|bmp|heic)$/i.test(f.name || ""));
   if (!files.length) { setMsg(SCAN.where, "Choose a picture of a student's QR code.", "warn"); return; }
-  const done = [], bad = []; let oldEnc = 0;
+  const done = [], bad = [], notes = []; let oldEnc = 0;
   for (let i = 0; i < files.length; i++) {
     setMsg(SCAN.where, "Checking picture " + (i + 1) + " of " + files.length + " ...", "ok");
     const got = await decodeImage(files[i]);
     if (!got) { bad.push((files[i].name || "picture") + ": no QR code found"); continue; }
     const r = addFromCode(await expandCode(got.text));
     if (!r.err && got.old) oldEnc++;
-    if (r.err) bad.push((files[i].name || "picture") + ": " + r.err.replace(/\.$/, "")); else done.push((r.updated ? "updated " : "added ") + r.rec.n + gotLabel(r.got, r.second));
+    if (r.err) bad.push((files[i].name || "picture") + ": " + r.err.replace(/\.$/, "")); else { done.push((r.updated ? "updated " : "added ") + r.rec.n + gotLabel(r.got, r.second)); if (r.note) notes.push(r.note.trim()); }
   }
   const names = k => Array.from(new Set(done.filter(x => x.startsWith(k + " ")).map(x => x.slice(k.length + 1))));
   const add = names("added"), upd = names("updated").filter(n => !add.includes(n));
-  setMsg(SCAN.where, (add.length ? "Added: " + add.join(", ") + ". " : "") + (upd.length ? "Updated: " + upd.join(", ") + ". " : "") + (bad.length ? "Could not read: " + bad.join("; ") + "." + (bad.some(x => x.includes("no QR code found")) ? " Ask the student for a clearer screenshot of the whole code." : "") : "") + (oldEnc ? OLDNOTE : ""), bad.length ? "warn" : "ok");
+  setMsg(SCAN.where, (add.length ? "Added: " + add.join(", ") + ". " : "") + (upd.length ? "Updated: " + upd.join(", ") + ". " : "") + (bad.length ? "Could not read: " + bad.join("; ") + "." + (bad.some(x => x.includes("no QR code found")) ? " Ask the student for a clearer screenshot of the whole code." : "") : "") + (oldEnc ? OLDNOTE : "") + (notes.length ? " " + Array.from(new Set(notes)).join(" ") : ""), bad.length ? "warn" : "ok");
 }
 $("#btnUpQr").addEventListener("click", () => { SCAN.where = "#scanMsg"; $("#inQr").click(); });
 $("#inQr").addEventListener("change", e => { const f = e.target.files; addPictures(f).then(() => { e.target.value = ""; }); });
@@ -617,7 +639,7 @@ document.addEventListener("paste", e => {
   if (files.length) { e.preventDefault(); SCAN.where = redoOpen() ? "#redoMsg" : "#scanMsg"; addPictures(files); }
 });
 $("#btnStopScan").addEventListener("click", stopScan);
-$("#btnPaste").addEventListener("click", async () => { SCAN.where = "#scanMsg"; const r = addFromCode(await expandCode($("#pasteCode").value)); if (r.err) setMsg("#scanMsg", r.err.replace(/([^.])$/, "$1."), "warn"); else { setMsg("#scanMsg", (r.updated ? "Updated " : "Added ") + r.rec.n + gotLabel(r.got, r.second) + ".", "ok"); $("#pasteCode").value = ""; } });
+$("#btnPaste").addEventListener("click", async () => { SCAN.where = "#scanMsg"; const r = addFromCode(await expandCode($("#pasteCode").value)); if (r.err) setMsg("#scanMsg", r.err.replace(/([^.])$/, "$1."), "warn"); else { setMsg("#scanMsg", (r.updated ? "Updated " : "Added ") + r.rec.n + gotLabel(r.got, r.second) + "." + (r.note || ""), "ok"); $("#pasteCode").value = ""; } });
 
 /* ---------- student link ---------- */
 const STUDENT_BASE = location.href.split("#")[0].split("?")[0].replace(/[^/]*$/, "") + location.pathname.split("/").pop().replace(/\.html?$/i, "") + "_student.html";
@@ -649,6 +671,46 @@ $("#btnDel").addEventListener("click", () => {
   if (!cur) return;
   if (Date.now() - delArmed > 4000) { delArmed = Date.now(); setMsg("#sideMsg", "Press Delete student again to delete " + cur.n + ".", "warn"); return; }
   delArmed = 0; RECS.splice(RECS.indexOf(cur), 1); save(); setMsg("#sideMsg", "Deleted."); select(RECS[0] || null);
+});
+
+/* ---------- combine two records of the same student (e.g. Part 2 and Part 3 scanned with different names) ---------- */
+function combineInto(a, b) {
+  const pa = partsOf(a), pb = partsOf(b), take = PARTS.map(p => p.id).filter(id => pb.includes(id) && !pa.includes(id));
+  a.x = a.x || {}; a.over = a.over || {};
+  ALLQ.filter(q => take.includes(partOfQ(q))).forEach(q => {
+    if (b.x && b.x[q.id] !== undefined) a.x[q.id] = b.x[q.id];
+    Object.keys(b.over || {}).forEach(k => { if (k.startsWith(q.id + ":")) a.over[k] = b.over[k]; });
+    if (b.x2 && b.x2[q.id] !== undefined) { a.x2 = a.x2 || {}; a.x2[q.id] = b.x2[q.id]; }
+  });
+  a.parts = PARTS.map(p => p.id).filter(id => pa.includes(id) || take.includes(id)).join("");
+  if (!a.sig && b.sig) a.sig = b.sig;
+  if (nameLooksBroken(a.n) && !nameLooksBroken(b.n)) a.n = b.n;
+  if (!normNum(a.id) && normNum(b.id)) a.id = b.id;
+  ["audio", "heard"].forEach(k => { if (!a[k] && b[k]) a[k] = b[k]; }); if (b.cl) { a.cl = Object.assign({}, b.cl, a.cl || {}); }
+  a.result = "";
+  if (a.commentsAuto !== false) { a.comments = autoComments(a); a.commentsAuto = true; }
+  RECS.splice(RECS.indexOf(b), 1);
+  return take;
+}
+let combArm = "";
+function showCombine() {
+  if (!cur) { setMsg("#sideMsg", "Choose a student in the list first.", "warn"); return; }
+  const others = RECS.filter(r => r !== cur);
+  $("#combineBox").hidden = false; combArm = "";
+  $("#combineHint").textContent = others.length ? "Combine " + cur.n + " with (that student's parts move here and the second name is removed):" : "There is no other student to combine with.";
+  $("#combineList").innerHTML = others.map(r => '<button type="button" class="btn ghost small" data-comb="' + r.rid + '">' + esc(r.n + (r.id ? " (" + r.id + ")" : "") + " \u2013 " + (partsOf(r).split("").map(partName).join(", ") || "no parts")) + "</button>").join("");
+}
+$("#btnCombine").addEventListener("click", showCombine);
+$("#combineCancel").addEventListener("click", () => { $("#combineBox").hidden = true; });
+$("#combineList").addEventListener("click", async e => {
+  const b = e.target.closest("[data-comb]"); if (!b || !cur) return;
+  const other = RECS.find(r => r.rid === b.dataset.comb); if (!other) return;
+  if (combArm !== other.rid) { combArm = other.rid; b.textContent = "Press again to combine " + other.n + " into " + cur.n; return; }
+  const same = PARTS.map(p => p.id).filter(id => partDone(cur, id) && partDone(other, id));
+  if (!cur.audio && other.audio) { try { const bl = await MDB.get(ASMT.code + ":" + other.rid); if (bl) await MDB.put(ASMT.code + ":" + cur.rid, bl); } catch (x) {} }
+  const took = combineInto(cur, other);
+  save(); $("#combineBox").hidden = true; select(cur);
+  setMsg("#sideMsg", "Combined. " + cur.n + " now has " + (partsOf(cur).split("").map(partName).join(" and ") || "no parts") + "." + (same.length ? " " + same.map(partName).join(", ") + " was in both: the answers already here were kept." : ""), "ok");
 });
 
 /* ---------- answers and marks ---------- */
