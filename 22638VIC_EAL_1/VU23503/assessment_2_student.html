@@ -405,7 +405,7 @@ function padDraw() {
 }
 function padPt(e) { const r = $("#sigPad").getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 300, (e.clientY - r.top) / r.height * 100]; }
 function sigLoad() { PAD.strokes = S.sig ? sigDecode(S.sig) : []; padDraw(); $("#sigDate").textContent = new Date(S.finished || Date.now()).toLocaleDateString("en-AU"); }
-$("#sigPad").addEventListener("pointerdown", e => { if (S.finished && !RE) return; e.preventDefault(); $("#sigPad").setPointerCapture(e.pointerId); PAD.cur = [padPt(e)]; PAD.strokes.push(PAD.cur); padDraw(); });
+$("#sigPad").addEventListener("pointerdown", e => { if ($("#viewAnswer").hidden) return; /* signing is open whenever the answer sheet shows, including after Change my answers */ e.preventDefault(); $("#sigPad").setPointerCapture(e.pointerId); PAD.cur = [padPt(e)]; PAD.strokes.push(PAD.cur); padDraw(); });
 $("#sigPad").addEventListener("pointermove", e => { if (!PAD.cur) return; e.preventDefault(); const p = padPt(e), l = PAD.cur[PAD.cur.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.2) { PAD.cur.push(p); padDraw(); } });
 ["pointerup", "pointercancel"].forEach(t => $("#sigPad").addEventListener(t, () => { if (!PAD.cur) return; PAD.cur = null; S.sig = sigEncode(PAD.strokes); save(); $("#declCard").classList.remove("todo"); }));
 $("#sigClear").addEventListener("click", () => { PAD.strokes = []; S.sig = ""; save(); padDraw(); });
