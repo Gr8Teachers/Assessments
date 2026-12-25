@@ -299,7 +299,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = d => { if (!d) return ""; const [y, m, dd] = d.split("-"); return dd + "/" + m + "/" + y; };
 
 /* ---------- marking ---------- */
-function W(q) { return q.type === "one" || q.type === "two" || q.type === "text" || q.type === "pickx"; }
+function W(q) { return q.type === "draw" || q.type === "one" || q.type === "two" || q.type === "text" || q.type === "pickx"; }
 function splitPx(a) { const i = String(a || "").indexOf("|"); return i < 0 ? [String(a || ""), ""] : [a.slice(0, i), a.slice(i + 1)]; }
 function partName(id) { const p = PARTS.find(x => x.id === id); return p ? p.title.split(":")[0] : "Part " + id; }
 function effAns(rec, q) { return rec.x2 && rec.x2[q.id] !== undefined ? rec.x2[q.id] : ((rec.x && rec.x[q.id]) || ""); }
@@ -612,9 +612,17 @@ $("#combineList").addEventListener("click", async e => {
 function optText(q, k) { const o = (q.opts || []).find(x => x[0] === k); return o ? o[1] : ""; }
 function gapOpts(it) { const m = String(it).match(/\[([^\]]+)\]/); return m ? m[1].split("/").map(x => x.trim()) : []; }
 function gapWord(q, i, a) { return gapOpts(q.items[i])[+a - 1] || ""; }
+/* finger writing ("draw" questions): 200 x 80 grid strokes, drawn as a picture */
+function dpSvg(code, w) {
+  let st = [];
+  try { const bin = atob(String(code).replace(/-/g, "+").replace(/_/g, "/")); st = [[]]; for (let i = 0; i < bin.length; i++) { const c = bin.charCodeAt(i); if (c === 255) { st.push([]); continue; } st[st.length - 1].push([c, bin.charCodeAt(++i)]); } } catch (e) { st = []; }
+  const d = st.filter(s => s.length).map(s => "M" + s.map(p => p[0] + " " + p[1]).join(" L") + (s.length === 1 ? " l.4 .4" : "")).join(" ");
+  return '<svg viewBox="0 0 200 80" width="' + (w || 240) + '" style="display:block;max-width:100%;height:auto;background:#fff;border:1px solid #DCEBEE;border-radius:6px"><path d="' + d + '" fill="none" stroke="#22272B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
 function showAns(q, a, i) {
   if (!a) return '<span class="hint">no answer</span>';
-  if (a === "*") return '<span class="hint">Any answer is accepted (reflective question).</span>';
+  if (q.type === "draw" && a !== "*") return dpSvg(a, 260);
+  if (a === "*") return '<span class="hint">Any answer is accepted.</span>';
   if (q.type === "text") return esc(a).replace(/\n/g, "<br>");
   if (q.type === "pickx") { const [l, t] = splitPx(a); return (l ? l.split("").map(k => "<b>" + optLab(k) + "</b> " + esc(optText(q, k))).join("<br>") : '<span class="hint">nothing ticked</span>') + (t ? '<div style="margin-top:.3rem"><i>' + esc(q.textLabel || "Example") + ":</i> " + esc(t) + "</div>" : ""); }
   if (q.type === "one") return "<b>" + optLab(a) + "</b> " + esc(optText(q, a));
@@ -861,6 +869,10 @@ function printQ(r, q) {
   let h = '<div class="p-qb"><div class="p-q">' + q.n + ". " + esc(q.text) + (redone(r, q) ? ' <span style="font-weight:400;font-style:italic;color:#495054">(second attempt)</span>' : "") + '</div>' + (q.quote ? '<div class="p-p" style="font-style:italic;margin:1mm 0 2mm 5mm">' + esc(q.quote).replace(/\n/g, "<br>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>") + '</div>' : '') + '<div class="p-cap">' + esc(q.table) + "</div>";
   if (q.pics && q.type !== "blank") h += '<div style="display:flex;gap:4mm;margin:1mm 0 2mm">' + q.pics.map(p => '<div style="text-align:center;font-size:9pt"><img src="' + p.src + '" style="height:30mm;width:auto;display:block;margin:0 auto 1mm">' + esc(p.cap || "") + "</div>").join("") + "</div>";
   const a = effAns(r, q);
+  if (q.type === "draw") {
+    h += '<table class="p"><tr><th>' + esc((q.heads || [])[0] || "Response") + '</th><th class="mkh"></th></tr><tr><td style="height:26mm;vertical-align:top">' + (a ? dpSvg(a, 300) : "") + '</td><td class="mk">' + MK(qOk(r, q)) + "</td></tr></table>";
+    return h + "</div>";
+  }
   if (q.type === "text") {
     h += '<table class="p"><tr><th>' + esc(q.printHead || "Response") + '</th><th class="mkh"></th></tr><tr><td style="height:16mm;vertical-align:top">' + esc(a).replace(/\n/g, "<br>") + '</td><td class="mk">' + MK(qOk(r, q)) + "</td></tr></table>";
     return h + "</div>";

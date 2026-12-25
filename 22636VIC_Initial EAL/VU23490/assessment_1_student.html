@@ -94,6 +94,7 @@ input.blank:focus{outline:3px solid #2E808E;border-color:#2E808E}input.blank:dis
 .bigword{display:block;font-size:2rem;font-weight:700;color:#0B3F47;letter-spacing:.02em;margin:.1rem 0 .2rem}
 .st.bigit{font-size:1.7rem;font-weight:700;color:#0B3F47;letter-spacing:.08em}
 .opt.withimg span:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}.optimg{display:block;max-width:200px;max-height:130px;width:auto;height:auto;border-radius:6px}
+.drawpad{display:block;width:100%;aspect-ratio:5/2;touch-action:none;cursor:crosshair}
 </style>
 </head>
 <body>
@@ -529,6 +530,57 @@ function sigDecode(code) {
     return st.filter(x => x.length);
   } catch (e) { return []; }
 }
+/* ---------- finger-writing boxes (question type "draw") ----------
+   Strokes are kept as points on a 200 x 80 grid, packed as bytes (255 = new stroke), base64url. */
+function dpEncode(strokes) {
+  const dist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy; if (!L) return Math.hypot(p[0] - a[0], p[1] - a[1]); const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const rdp = (pts, e) => { if (pts.length < 3) return pts; let m = 0, k = 0; for (let i = 1; i < pts.length - 1; i++) { const d = dist(pts[i], pts[0], pts[pts.length - 1]); if (d > m) { m = d; k = i; } } return m > e ? rdp(pts.slice(0, k + 1), e).slice(0, -1).concat(rdp(pts.slice(k), e)) : [pts[0], pts[pts.length - 1]]; };
+  let e = 0.5, out;
+  do {
+    out = strokes.filter(st => st.length).map(st => rdp(st.map(q => [Math.max(0, Math.min(199, Math.round(q[0] / 2))), Math.max(0, Math.min(79, Math.round(q[1] / 2)))]), e));
+    e += 0.3;
+  } while (out.reduce((n, st) => n + st.length, 0) > 320 && e < 8);
+  const bytes = [];
+  out.forEach((st, i) => { if (i) bytes.push(255); st.forEach(q => bytes.push(q[0], q[1])); });
+  if (!bytes.length) return "";
+  return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function dpDecode(code) {
+  try {
+    const bin = atob(String(code).replace(/-/g, "+").replace(/_/g, "/")), st = [[]];
+    for (let i = 0; i < bin.length; i++) { const c = bin.charCodeAt(i); if (c === 255) { st.push([]); continue; } st[st.length - 1].push([c * 2, bin.charCodeAt(++i) * 2]); }
+    return st.filter(x => x.length);
+  } catch (e) { return []; }
+}
+const DP = {}; let DPCUR = null;
+function dpDraw(c) {
+  const st = DP[c.dataset.dp] || [], g = c.getContext("2d"), k = c.width / 400;
+  g.clearRect(0, 0, c.width, c.height);
+  g.setLineDash([6 * k, 6 * k]); g.strokeStyle = "#8CDBE5"; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(10 * k, 118 * k); g.lineTo(390 * k, 118 * k); g.stroke(); g.setLineDash([]);
+  g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#22272B"; g.lineWidth = 4 * k;
+  st.forEach(s => { g.beginPath(); s.forEach((q, i) => i ? g.lineTo(q[0] * k, q[1] * k) : g.moveTo(q[0] * k, q[1] * k)); if (s.length === 1) g.lineTo(s[0][0] * k + .5, s[0][1] * k + .5); g.stroke(); });
+}
+function dpSize(c) { const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = Math.max(1, Math.round(r.width * d)); c.height = Math.max(1, Math.round(r.width * 0.4 * d)); dpDraw(c); }
+function dpInit() { document.querySelectorAll("[data-dp]").forEach(c => { const id = c.dataset.dp; DP[id] = S.ans[id] ? dpDecode(S.ans[id]) : []; dpSize(c); }); }
+function dpPt(c, e) { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * 160]; }
+document.addEventListener("pointerdown", e => {
+  const c = e.target.closest && e.target.closest("[data-dp]"); if (!c) return;
+  const q = ALLQ.find(x => x.id === c.dataset.dp); if (!q || locked(q)) return;
+  e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (x) {}
+  DPCUR = {c: c, st: [dpPt(c, e)]}; (DP[q.id] = DP[q.id] || []).push(DPCUR.st); dpDraw(c);
+});
+document.addEventListener("pointermove", e => { if (!DPCUR) return; e.preventDefault(); const p = dpPt(DPCUR.c, e), l = DPCUR.st[DPCUR.st.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) { DPCUR.st.push(p); dpDraw(DPCUR.c); } });
+["pointerup", "pointercancel"].forEach(t => document.addEventListener(t, () => {
+  if (!DPCUR) return; const id = DPCUR.c.dataset.dp; DPCUR = null;
+  S.ans[id] = dpEncode(DP[id] || []); const card = document.querySelector('[data-q="' + id + '"]'); if (card) card.classList.remove("todo"); save(); progress();
+}));
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-dpclear]"); if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  const id = b.dataset.dpclear, q = ALLQ.find(x => x.id === id); if (!q || locked(q)) return;
+  DP[id] = []; S.ans[id] = ""; save(); progress(); const c = document.querySelector('[data-dp="' + id + '"]'); if (c) dpDraw(c);
+}, true);
+window.addEventListener("resize", () => document.querySelectorAll("[data-dp]").forEach(dpSize));
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
 function IT(q, i, w) { return (q.imgs && q.imgs[i] ? '<img class="qimg" src="' + q.imgs[i] + '" alt="' + esc(q.items[i]) + '" style="display:block;width:' + w + ';max-width:100%;max-height:220px;object-fit:contain;object-position:left;border-radius:4px;margin:2px 0">' : "") + (q.bigWord ? '<span class="bigword">' + esc(q.items[i]) + "</span>" : esc(q.items[i])); }
@@ -547,6 +599,7 @@ function GAPS(it) { return esc(String(it)).replace(/\[([^\]]+)\]/, "<b>[ ____ ]<
 function ansOf(q) { return S.ans[q.id] || ""; }
 function filled(q) {
   const a = ansOf(q);
+  if (q.type === "draw") return a ? 1 : 0;
   if (q.type === "one") return a ? 1 : 0;
   if (q.type === "two") return a.length >= (q.pick || 2) ? 1 : 0;
   if (q.type === "text") return a.trim() ? 1 : 0;
@@ -590,6 +643,8 @@ function render() {
         if (q.heads) h += '<div class="blhead' + (q.big ? " fc" : "") + (blCol ? " col" : "") + '"><span ' + blCol + '>' + esc(q.heads[0]) + "</span><span>" + esc(q.heads[1]) + "</span></div>";
         if (q.date) { const dv = (a || "").split("/"); const box = (j, n, ph) => '<input type="text" class="blank bd" data-bl="' + q.id + '" data-d="' + j + '" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="' + n + '" placeholder="' + ph + '" style="width:' + (n > 2 ? "5.6rem" : "3.6rem") + '" value="' + esc(dv[j] || "") + '"' + (locked(q) ? " disabled" : "") + ">"; h += '<div class="row blrow"><div class="st">' + esc(q.items[0]) + '</div><div class="blwrap">' + box(0, 2, "DD") + '<span class="blx">/</span>' + box(1, 2, "MM") + '<span class="blx">/</span>' + box(2, 4, "YYYY") + "</div></div>"; }
         else h += q.items.map((it, i) => '<div class="row blrow' + (blCol ? " col" : "") + '"><div class="st" ' + blCol + '>' + (q.big ? '<span class="blnum">' + esc(it) + "</span>" : IT(q, i, "auto")) + '</div>' + (q.big ? '<span class="blarrow" aria-hidden="true">→</span>' : "") + '<div class="blwrap">' + (q.pre ? '<span class="blx">' + esc(q.pre) + "</span>" : "") + '<input type="text" class="blank" data-bl="' + q.id + '" data-i="' + i + '" inputmode="' + (q.numeric ? "decimal" : "text") + '" style="width:' + ((q.max || 8) > 8 ? "11rem" : "7.5rem") + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="' + (q.max || 8) + '" placeholder="' + esc(q.ph || "") + '" value="' + esc(bv[i] || "") + '"' + (locked(q) ? " disabled" : "") + ">" + (q.suf ? '<span class="blx">' + esc(q.suf) + "</span>" : "") + "</div></div>").join("");
+      } else if (q.type === "draw") {
+        h += '<div class="sigwrap drawwrap"><canvas class="drawpad" data-dp="' + q.id + '" aria-label="Writing box. Write with your finger."></canvas><button type="button" class="sigclear" data-dpclear="' + q.id + '">Clear</button></div><p class="hint" style="margin:.35rem 0 0">' + esc(q.hint || "Write with your finger. Press Clear to start again.") + "</p>";
       } else if (q.type === "gap") {
         h += '<p class="hint" style="margin:-.3rem 0 .3rem">' + esc(q.hint || "Choose the correct word for each sentence.") + "</p>";
         h += q.items.map((it, i) => '<div class="row"><div class="st' + (q.bigItems ? " bigit" : "") + '">' + GAPS(it) + '</div><div class="chips">' + gapOpts(it).map((w, j) => '<button type="button" class="chip" data-i="' + i + '" data-k="' + (j + 1) + '" aria-pressed="' + (a[i] === String(j + 1)) + '">' + esc(w) + "</button>").join("") + "</div></div>").join("");
@@ -600,6 +655,7 @@ function render() {
     });
   });
   $("#qs").innerHTML = h;
+  dpInit();
   progress();
 }
 function setSlot(q, i, k) {
@@ -696,7 +752,7 @@ async function showDone() {
 /* ---------- practice only: check my answers ---------- */
 function selfCheck() {
   const norm = (q, v) => (q.type === "two" ? String(v || "").split("").sort().join("") : String(v || ""));
-  const label = (q, v) => { if (!v) return "no answer"; if (q.yn) return v.split("").map(k => { const o = q.yn.find(x => x[0] === k); return o ? o[1] : "no answer"; }).join("; "); if (q.type === "one" || q.type === "two") return v.split("").map(k => { const o = q.opts.find(x => x[0] === k); return o ? k + " " + o[1] : k; }).join("; "); return v.split("").join(" "); };
+  const label = (q, v) => { if (!v) return "no answer"; if (q.type === "draw") return "written in the box"; if (q.yn) return v.split("").map(k => { const o = q.yn.find(x => x[0] === k); return o ? o[1] : "no answer"; }).join("; "); if (q.type === "one" || q.type === "two") return v.split("").map(k => { const o = q.opts.find(x => x[0] === k); return o ? k + " " + o[1] : k; }).join("; "); return v.split("").join(" "); };
   let ok = 0, h = "";
   ACTQ.forEach(q => {
     const a = ansOf(q), k = SELF_KEY[q.id] || "", good = norm(q, a) === norm(q, k) && a;
