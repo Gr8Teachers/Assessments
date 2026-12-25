@@ -470,7 +470,7 @@ function render() {
       if (RE) h += locked(q) ? '<p class="lockmsg">✓ Correct. No change needed.</p>' : '<p class="redomsg">Try this question again.</p>';
       if (q.pics && q.type !== "blank") h += '<div class="pics">' + q.pics.map(p => '<figure><img src="' + p.src + '" alt="' + esc(p.cap || "") + '"><figcaption>' + esc(p.cap || "") + "</figcaption></figure>").join("") + "</div>";
       if (q.type === "one" || q.type === "two") {
-        if (q.type === "two") h += '<p class="hint" style="margin:-.3rem 0 .3rem">' + (q.many ? "Choose all that are true for you." : "Choose " + (q.pick || 2) + " answers.") + "</p>";
+        if (q.type === "two") h += '<p class="hint" style="margin:-.3rem 0 .3rem">' + (q.hint ? esc(q.hint) : q.many ? "Choose all that are true for you." : "Choose " + (q.pick || 2) + " answers.") + "</p>";
         h += q.opts.map(([k, t, im]) => '<button type="button" class="opt' + (im ? " withimg" : "") + '" data-k="' + k + '" aria-pressed="' + a.includes(k) + '"><span class="l">' + (/^[A-Z]$/.test(k) ? k + "." : k + ")") + '</span><span>' + (im ? '<img class="optimg" src="' + im + '" alt="">' : "") + esc(t) + "</span></button>").join("");
       } else if (q.type === "text") {
         h += '<textarea class="ta" data-ta="' + q.id + '" maxlength="' + (q.max || 160) + '" rows="' + (q.rows || 3) + '" placeholder="' + esc(q.ph || "Type your answer") + '">' + esc(a) + '</textarea><div class="cnt" data-cnt="' + q.id + '">' + a.length + " / " + (q.max || 160) + "</div>";
