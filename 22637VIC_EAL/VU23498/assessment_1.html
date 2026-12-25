@@ -395,7 +395,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = d => { if (!d) return ""; const [y, m, dd] = d.split("-"); return dd + "/" + m + "/" + y; };
 
 /* ---------- marking ---------- */
-function W(q) { return q.type === "draw" || q.type === "one" || q.type === "two" || q.type === "text" || q.type === "pickx"; }
+function W(q) { return q.type === "grid" || q.type === "draw" || q.type === "one" || q.type === "two" || q.type === "text" || q.type === "pickx"; }
 function splitPx(a) { const i = String(a || "").indexOf("|"); return i < 0 ? [String(a || ""), ""] : [a.slice(0, i), a.slice(i + 1)]; }
 function partName(id) { const p = PARTS.find(x => x.id === id); return p ? p.title.split(":")[0] : "Part " + id; }
 function effAns(rec, q) { return rec.x2 && rec.x2[q.id] !== undefined ? rec.x2[q.id] : ((rec.x && rec.x[q.id]) || ""); }
@@ -409,6 +409,7 @@ function itemKey(q, i) { const k = KEY[q.id] || ""; if (q.type === "blank" && k 
 function autoOk(rec, q, i) {
   const a = itemAns(rec, q, i), k = itemKey(q, i);
   if (q.opt || q.some) return true; /* optional answers */
+  if (q.type === "grid") return k === "*" ? !!a : a === k;
   if (k === "*") { if (q.type === "two") return a.length >= (q.pick || 2); if (q.type === "pickx") { const [l, t] = splitPx(a); return !!(l || t.trim()) && l.length >= (q.min || 0) && (!q.needText || !!t.trim()); } return !!String(a).trim() && a !== "-"; }
   if (q.type === "blank") return blOk(q, a, k);
   if (q.type === "two") return a.split("").sort().join("") === k.split("").sort().join("");
@@ -716,9 +717,20 @@ function dpSvg(code, w) {
   const d = st.filter(s => s.length).map(s => "M" + s.map(p => p[0] + " " + p[1]).join(" L") + (s.length === 1 ? " l.4 .4" : "")).join(" ");
   return '<svg viewBox="0 0 200 120" width="' + (w || 240) + '" style="display:block;max-width:100%;height:auto;background:#fff;border:1px solid #DCEBEE;border-radius:6px"><path d="' + d + '" fill="none" stroke="#22272B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
+function gridParse(a) { const cur = {}; String(a || "").split("|").filter(Boolean).forEach(x => { const p = x.split("."); if (p.length === 3) cur[p[0] + "." + p[1]] = +p[2]; }); return cur; }
+function gridDesc(q, a) {
+  const cur = gridParse(a), w = [], x = [];
+  Object.keys(cur).forEach(k => { const [r, c] = k.split(".").map(Number), s = (q.cols[c] || "?") + " " + (q.rows[r] || "?"); (cur[k] === 2 ? x : w).push(s); });
+  return (w.length ? "Wrote " + (q.cellText || "✓") + ": " + w.join(", ") : "Nothing written") + (x.length ? ". Crossed out: " + x.join(", ") : "") + ".";
+}
+function gridTable(q, a, cls) {
+  const cur = gridParse(a);
+  return '<table class="' + cls + '"><tr><th></th>' + q.cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr>" + q.rows.map((rw, r) => "<tr><th>" + esc(rw) + "</th>" + q.cols.map((c, ci) => { const v = cur[r + "." + ci] || 0; return "<td" + (v === 2 ? ' style="text-decoration:line-through;color:#8B0000"' : v ? ' style="font-weight:700;background:#E7F7F9"' : "") + ">" + (v ? esc(q.cellText || "✓") : "") + "</td>"; }).join("") + "</tr>").join("") + "</table>";
+}
 function showAns(q, a, i) {
   if (!a) return '<span class="hint">no answer</span>';
   if (q.type === "draw" && a !== "*") return dpSvg(a, 260);
+  if (q.type === "grid") return esc(gridDesc(q, a));
   if (a === "*") return '<span class="hint">Any answer is accepted.</span>';
   if (q.type === "text") return esc(a).replace(/\n/g, "<br>");
   if (q.type === "pickx") { const [l, t] = splitPx(a); return (l ? l.split("").map(k => "<b>" + optLab(k) + "</b> " + esc(optText(q, k))).join("<br>") : '<span class="hint">nothing ticked</span>') + (t ? '<div style="margin-top:.3rem"><i>' + esc(q.textLabel || "Example") + ":</i> " + esc(t) + "</div>" : ""); }
@@ -966,6 +978,10 @@ function printQ(r, q) {
   let h = '<div class="p-qb"><div class="p-q">' + q.n + ". " + esc(q.text) + (redone(r, q) ? ' <span style="font-weight:400;font-style:italic;color:#495054">(second attempt)</span>' : "") + '</div>' + (q.quote ? '<div class="p-p" style="font-style:italic;margin:1mm 0 2mm 5mm">' + esc(q.quote).replace(/\n/g, "<br>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>") + '</div>' : '') + '<div class="p-cap">' + esc(q.table) + "</div>";
   if (q.pics && q.type !== "blank") h += '<div style="display:flex;gap:4mm;margin:1mm 0 2mm">' + q.pics.map(p => '<div style="text-align:center;font-size:9pt"><img src="' + p.src + '" style="height:30mm;width:auto;display:block;margin:0 auto 1mm">' + esc(p.cap || "") + "</div>").join("") + "</div>";
   const a = effAns(r, q);
+  if (q.type === "grid") {
+    h += '<div style="font-size:9pt">' + gridTable(q, a, "p") + '</div><p style="font-size:9pt;margin:1mm 0">' + esc(gridDesc(q, a)) + " " + MK(qOk(r, q)) + "</p>";
+    return h + "</div>";
+  }
   if (q.type === "draw") {
     h += '<table class="p"><tr><th>' + esc((q.heads || [])[0] || "Response") + '</th><th class="mkh"></th></tr><tr><td style="height:40mm;vertical-align:top">' + (a ? dpSvg(a, 320) : "") + '</td><td class="mk">' + MK(qOk(r, q)) + "</td></tr></table>";
     return h + "</div>";

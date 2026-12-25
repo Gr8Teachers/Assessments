@@ -95,6 +95,7 @@ input.blank:focus{outline:3px solid #2E808E;border-color:#2E808E}input.blank:dis
 .blrow.col .blwrap{flex:1 1 auto;min-width:0}.st.bigit{font-size:1.7rem;font-weight:700;color:#0B3F47;letter-spacing:.08em}
 .opt.withimg span:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}.optimg{display:block;max-width:200px;max-height:130px;width:auto;height:auto;border-radius:6px}
 .drawpad{display:block;width:100%;aspect-ratio:5/3;touch-action:none;cursor:crosshair}.drawwrap::after{display:none}
+.gridwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.dgrid{border-collapse:collapse;font-size:.82rem;width:100%}.dgrid th,.dgrid td{border:1px solid #DCEBEE;padding:2px;text-align:center}.dgrid th{background:#E7F7F9;color:#0B3F47;font-weight:700;white-space:nowrap;padding:4px 5px}.dgrid tr>th:first-child{position:sticky;left:0;z-index:1;box-shadow:2px 0 0 #DCEBEE}.gcell{width:100%;min-width:3.6rem;height:2.3rem;border:0;background:#fff;font:inherit;font-size:.8rem;color:#0B3F47;border-radius:4px;cursor:pointer}.gcell.g1{background:#8CDBE5;font-weight:700}.gcell.g2{background:#EBEBEB;text-decoration:line-through;color:#8B0000}
 </style>
 </head>
 <body>
@@ -307,6 +308,27 @@ document.addEventListener("click", e => {
   DP[id] = []; S.ans[id] = ""; save(); progress(); const c = document.querySelector('[data-dp="' + id + '"]'); if (c) dpDraw(c);
 }, true);
 window.addEventListener("resize", () => document.querySelectorAll("[data-dp]").forEach(dpSize));
+function gridParse(a) { const cur = {}; String(a || "").split("|").filter(Boolean).forEach(x => { const p = x.split("."); if (p.length === 3) cur[p[0] + "." + p[1]] = +p[2]; }); return cur; }
+function gridDesc(q, a) {
+  const cur = gridParse(a), w = [], x = [];
+  Object.keys(cur).forEach(k => { const [r, c] = k.split(".").map(Number), s = (q.cols[c] || "?") + " " + (q.rows[r] || "?"); (cur[k] === 2 ? x : w).push(s); });
+  return (w.length ? "Wrote " + (q.cellText || "✓") + ": " + w.join(", ") : "Nothing written") + (x.length ? ". Crossed out: " + x.join(", ") : "") + ".";
+}
+function gridTable(q, a, cls) {
+  const cur = gridParse(a);
+  return '<table class="' + cls + '"><tr><th></th>' + q.cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr>" + q.rows.map((rw, r) => "<tr><th>" + esc(rw) + "</th>" + q.cols.map((c, ci) => { const v = cur[r + "." + ci] || 0; return "<td" + (v === 2 ? ' style="text-decoration:line-through;color:#8B0000"' : v ? ' style="font-weight:700;background:#E7F7F9"' : "") + ">" + (v ? esc(q.cellText || "✓") : "") + "</td>"; }).join("") + "</tr>").join("") + "</table>";
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-gq]"); if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  const id = b.dataset.gq, q = ALLQ.find(x => x.id === id); if (!q || locked(q)) return;
+  const cur = gridParse(S.ans[id]), k = b.dataset.gr + "." + b.dataset.gc, v = ((cur[k] || 0) + 1) % 3;
+  if (v) cur[k] = v; else delete cur[k];
+  S.ans[id] = Object.keys(cur).sort((x, y) => { const p = x.split(".").map(Number), r = y.split(".").map(Number); return p[0] - r[0] || p[1] - r[1]; }).map(x => x + "." + cur[x]).join("|");
+  b.className = "gcell g" + v; b.textContent = v ? (q.cellText || "✓") : "";
+  const card = b.closest("[data-q]"); if (card) card.classList.remove("todo"); save(); progress();
+}, true);
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
 function IT(q, i, w) { return (q.imgs && q.imgs[i] ? '<img class="qimg" src="' + q.imgs[i] + '" alt="' + esc(q.items[i]) + '" style="display:block;width:' + w + ';max-width:100%;max-height:220px;object-fit:contain;object-position:left;border-radius:4px;margin:2px 0">' : "") + (q.bigWord ? '<span class="bigword">' + esc(q.items[i]) + "</span>" : esc(q.items[i])); }
@@ -327,7 +349,7 @@ function filled(q) {
   const a = ansOf(q);
   if (q.opt) return 1;
   if (q.some) return String(a).replace(/\|/g, "").trim() ? 1 : 0;
-  if (q.type === "draw") return a ? 1 : 0;
+  if (q.type === "draw" || q.type === "grid") return a ? 1 : 0;
   if (q.type === "one") return a ? 1 : 0;
   if (q.type === "two") return a.length >= (q.pick || 2) ? 1 : 0;
   if (q.type === "text") return a.trim() ? 1 : 0;
@@ -371,6 +393,9 @@ function render() {
         if (q.heads) h += '<div class="blhead' + (q.big ? " fc" : "") + (blCol ? " col" : "") + '"><span ' + blCol + '>' + esc(q.heads[0]) + "</span><span>" + esc(q.heads[1]) + "</span></div>";
         if (q.date) { const dv = (a || "").split("/"); const box = (j, n, ph) => '<input type="text" class="blank bd" data-bl="' + q.id + '" data-d="' + j + '" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="' + n + '" placeholder="' + ph + '" style="width:' + (n > 2 ? "5.6rem" : "3.6rem") + '" value="' + esc(dv[j] || "") + '"' + (locked(q) ? " disabled" : "") + ">"; h += '<div class="row blrow"><div class="st">' + esc(q.items[0]) + '</div><div class="blwrap">' + box(0, 2, "DD") + '<span class="blx">/</span>' + box(1, 2, "MM") + '<span class="blx">/</span>' + box(2, 4, "YYYY") + "</div></div>"; }
         else h += q.items.map((it, i) => '<div class="row blrow' + (blCol ? " col" : "") + '"><div class="st" ' + blCol + '>' + (q.big ? '<span class="blnum">' + esc(it) + "</span>" : IT(q, i, "auto")) + '</div>' + (q.big ? '<span class="blarrow" aria-hidden="true">→</span>' : "") + '<div class="blwrap">' + (q.pre ? '<span class="blx">' + esc(q.pre) + "</span>" : "") + '<input type="text" class="blank" data-bl="' + q.id + '" data-i="' + i + '" inputmode="' + (q.numeric ? "decimal" : "text") + '" style="width:' + ((q.max || 8) > 8 ? "11rem" : "7.5rem") + (q.max > 20 ? ';width:100%;max-width:24rem' : "") + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="' + (q.max || 8) + '" placeholder="' + esc(q.ph || "") + '" value="' + esc(bv[i] || "") + '"' + (locked(q) ? " disabled" : "") + ">" + (q.suf ? '<span class="blx">' + esc(q.suf) + "</span>" : "") + "</div></div>").join("");
+      } else if (q.type === "grid") {
+        const cur = gridParse(a);
+        h += '<div class="gridwrap"><table class="dgrid"><tr><th></th>' + q.cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr>" + q.rows.map((rw, r) => "<tr><th>" + esc(rw) + "</th>" + q.cols.map((c, ci) => { const v = cur[r + "." + ci] || 0; return '<td><button type="button" class="gcell g' + v + '" data-gq="' + q.id + '" data-gr="' + r + '" data-gc="' + ci + '" aria-label="' + esc(c + " " + rw) + '"' + (locked(q) ? " disabled" : "") + ">" + (v ? esc(q.cellText || "✓") : "") + "</button></td>"; }).join("") + "</tr>").join("") + '</table></div><p class="hint" style="margin:.35rem 0 0">' + esc(q.hint || "Tap a box once to write. Tap again to cross it out. Tap a third time to clear it.") + "</p>";
       } else if (q.type === "draw") {
         h += '<div class="sigwrap drawwrap"><canvas class="drawpad" data-dp="' + q.id + '" aria-label="Writing box. Write with your finger."></canvas><button type="button" class="sigclear" data-dpclear="' + q.id + '">Clear</button></div><p class="hint" style="margin:.35rem 0 0">' + esc(q.hint || "Write with your finger. Press Clear to start again.") + "</p>";
       } else if (q.type === "gap") {
@@ -480,7 +505,7 @@ async function showDone() {
 /* ---------- practice only: check my answers ---------- */
 function selfCheck() {
   const norm = (q, v) => (q.type === "two" ? String(v || "").split("").sort().join("") : String(v || ""));
-  const label = (q, v) => { if (!v) return "no answer"; if (q.type === "draw") return "written in the box"; if (q.yn) return v.split("").map(k => { const o = q.yn.find(x => x[0] === k); return o ? o[1] : "no answer"; }).join("; "); if (q.type === "one" || q.type === "two") return v.split("").map(k => { const o = q.opts.find(x => x[0] === k); return o ? k + " " + o[1] : k; }).join("; "); return v.split("").join(" "); };
+  const label = (q, v) => { if (!v) return "no answer"; if (q.type === "draw") return "written in the box"; if (q.type === "grid") return gridDesc(q, v); if (q.yn) return v.split("").map(k => { const o = q.yn.find(x => x[0] === k); return o ? o[1] : "no answer"; }).join("; "); if (q.type === "one" || q.type === "two") return v.split("").map(k => { const o = q.opts.find(x => x[0] === k); return o ? k + " " + o[1] : k; }).join("; "); return v.split("").join(" "); };
   let ok = 0, h = "";
   ACTQ.forEach(q => {
     const a = ansOf(q), k = SELF_KEY[q.id] || "", good = norm(q, a) === norm(q, k) && a;
