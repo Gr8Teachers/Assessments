@@ -419,6 +419,7 @@ function itemAns(rec, q, i) { const a = effAns(rec, q); if (q.type === "blank") 
 function itemKey(q, i) { const k = KEY[q.id] || ""; if (q.type === "blank" && k !== "*") return k.split("|")[i] || ""; return W(q) || k === "*" ? k : k[i]; }
 function autoOk(rec, q, i) {
   const a = itemAns(rec, q, i), k = itemKey(q, i);
+  if (q.opt || q.some) return true; /* optional answers */
   if (k === "*") { if (q.type === "two") return a.length >= (q.pick || 2); if (q.type === "pickx") { const [l, t] = splitPx(a); return !!(l || t.trim()) && l.length >= (q.min || 0) && (!q.needText || !!t.trim()); } return !!String(a).trim() && a !== "-"; }
   if (q.type === "blank") return blOk(q, a, k);
   if (q.type === "two") return a.split("").sort().join("") === k.split("").sort().join("");
