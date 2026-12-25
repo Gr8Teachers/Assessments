@@ -980,7 +980,7 @@ function printQ(r, q) {
   }
   if (q.type === "one" || q.type === "two") {
     h += '<table class="p"><tr><th>Answer choices</th><th style="width:28mm">' + esc(q.ansHead || (q.type === "two" ? (ASMT.twoHead || "Select correct answers") : (ASMT.oneHead || "Select one correct answer"))) + '</th><th class="mkh"></th></tr>';
-    q.opts.forEach(([k, t], j) => { h += "<tr><td>" + optLab(k) + " " + esc(t) + '</td><td class="c">' + TK(a.includes(k)) + "</td>" + (j === 0 ? '<td class="mk" rowspan="' + q.opts.length + '">' + MK(qOk(r, q)) + "</td>" : "") + "</tr>"; });
+    q.opts.forEach(([k, t, im], j) => { h += "<tr><td>" + (im ? '<img src="' + im + '" style="height:12mm;width:auto;vertical-align:middle;margin-right:2mm">' : "") + optLab(k) + " " + esc(t) + '</td><td class="c">' + TK(a.includes(k)) + "</td>" + (j === 0 ? '<td class="mk" rowspan="' + q.opts.length + '">' + MK(qOk(r, q)) + "</td>" : "") + "</tr>"; });
     h += "</table>";
   } else if (q.type === "match") {
     h += '<table class="p"><tr><th>' + esc((q.heads || [])[0] || "Feature") + '</th><th style="width:18mm">Answer</th><th>' + esc((q.heads || [])[1] || "Information written in the text") + '</th><th class="mkh"></th></tr>';

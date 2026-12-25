@@ -92,6 +92,7 @@ input.blank{font:inherit;font-size:1.35rem;width:7.5rem;padding:.45rem .6rem;bor
 input.blank:focus{outline:3px solid #2E808E;border-color:#2E808E}input.blank:disabled{background:#EBEBEB}
 .pics{display:flex;flex-wrap:wrap;gap:.8rem;margin:.2rem 0 .5rem}.pics figure{margin:0;text-align:center;font-weight:700;color:var(--navy)}.pics img{display:block;max-width:min(100%,320px);height:auto;border-radius:6px}
 .bigword{display:block;font-size:2rem;font-weight:700;color:#0B3F47;letter-spacing:.02em;margin:.1rem 0 .2rem}
+.opt.withimg span:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}.optimg{display:block;max-width:200px;max-height:130px;width:auto;height:auto;border-radius:6px}
 </style>
 </head>
 <body>
@@ -388,8 +389,8 @@ function render() {
       if (RE) h += locked(q) ? '<p class="lockmsg">✓ Correct. No change needed.</p>' : '<p class="redomsg">Try this question again.</p>';
       if (q.pics && q.type !== "blank") h += '<div class="pics">' + q.pics.map(p => '<figure><img src="' + p.src + '" alt="' + esc(p.cap || "") + '"><figcaption>' + esc(p.cap || "") + "</figcaption></figure>").join("") + "</div>";
       if (q.type === "one" || q.type === "two") {
-        if (q.type === "two") h += '<p class="hint" style="margin:-.3rem 0 .3rem">Choose ' + (q.pick || 2) + ' answers.</p>';
-        h += q.opts.map(([k, t]) => '<button type="button" class="opt" data-k="' + k + '" aria-pressed="' + a.includes(k) + '"><span class="l">' + (/^[A-Z]$/.test(k) ? k + "." : k + ")") + '</span><span>' + esc(t) + "</span></button>").join("");
+        if (q.type === "two") h += '<p class="hint" style="margin:-.3rem 0 .3rem">' + (q.many ? "Choose all that are true for you." : "Choose " + (q.pick || 2) + " answers.") + "</p>";
+        h += q.opts.map(([k, t, im]) => '<button type="button" class="opt' + (im ? " withimg" : "") + '" data-k="' + k + '" aria-pressed="' + a.includes(k) + '"><span class="l">' + (/^[A-Z]$/.test(k) ? k + "." : k + ")") + '</span><span>' + (im ? '<img class="optimg" src="' + im + '" alt="">' : "") + esc(t) + "</span></button>").join("");
       } else if (q.type === "text") {
         h += '<textarea class="ta" data-ta="' + q.id + '" maxlength="' + (q.max || 160) + '" rows="' + (q.rows || 3) + '" placeholder="' + esc(q.ph || "Type your answer") + '">' + esc(a) + '</textarea><div class="cnt" data-cnt="' + q.id + '">' + a.length + " / " + (q.max || 160) + "</div>";
       } else if (q.type === "pickx") {
@@ -434,7 +435,7 @@ $("#qs").addEventListener("click", e => {
   else if (q.type === "pickx") { let [l, t] = splitPx(ansOf(q)); l = l.includes(k) ? l.replace(k, "") : (l + k).split("").sort().join(""); S.ans[q.id] = l + (t ? "|" + t : ""); }
   else if (q.type === "two") {
     let a = ansOf(q).split("").filter(Boolean);
-    if (a.includes(k)) a = a.filter(x => x !== k); else { a.push(k); if (a.length > (q.pick || 2)) a.shift(); }
+    if (a.includes(k)) a = a.filter(x => x !== k); else { a.push(k); if (!q.many && a.length > (q.pick || 2)) a.shift(); }
     S.ans[q.id] = a.sort().join("");
   } else setSlot(q, +b.dataset.i, k);
   const a = ansOf(q);
