@@ -510,6 +510,16 @@ aside .siderow{grid-template-columns:1fr 1fr !important;grid-auto-rows:1fr}aside
 .sheet-signed{margin-top:.6rem;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;background:#E7F7F9;border-radius:10px;padding:.5rem .7rem}
 .sheet-signed svg{width:180px;height:60px;background:#fff;border-radius:6px;border:1px solid #DCEBEE}
 .sheet-signed .who{font-weight:700;color:#0B3F47}
+.sheet-p2{flex-basis:100%;background:#fff;border-radius:8px;padding:.5rem .7rem;border:1px solid #DCEBEE}
+.sheet-p2 .sp2q{margin:.35rem 0 0;font-size:.92em}.sheet-p2 ul{margin:.15rem 0 0;padding-left:1.2rem}
+.pd-p2 h2{font-size:14pt;font-weight:700;color:#495054;margin:0 0 2.5mm}
+.pd-p2 p{font-size:10.5pt;margin:0 0 2mm}
+.pd-p2 ol{font-size:10.5pt;margin:4mm 0 2mm;padding-left:6mm}.pd-p2 ol p{margin:0}
+.pd-p2 table.p2t{width:100%;border-collapse:collapse;font-size:10pt}
+.pd-p2 .p2t th,.pd-p2 .p2t td{border:1px solid #DCEBEE;padding:1.4mm 2mm;text-align:left}
+.pd-p2 .p2t th{background:#E7F7F9;font-weight:700}
+.pd-p2 .p2t .tk{width:38mm;text-align:center}.pd-p2 .p2t td.tk{font-size:12pt}
+.pd-p2 .p2o{font-style:italic}
 .pd-sigimg{display:inline-block;width:52mm;height:17mm;vertical-align:middle}
 </style>
 </head>
@@ -590,7 +600,7 @@ aside .siderow{grid-template-columns:1fr 1fr !important;grid-auto-rows:1fr}aside
       </div>
       <div class="sheetbox" id="sheetBox">
         <div class="sheet-h">Student’s signed task sheet</div>
-        <p class="sheet-p">Students open the task sheet on their phone, read the task, sign the declaration and press Finish. Scan their code here: it adds their name, number and signature.</p>
+        <p class="sheet-p">Students open the task sheet on their phone, read the task and do the role play, then answer Part 2, sign the declaration and press Finish. Scan their code here: it adds their name, number, signature and Part 2 answers.</p>
         <div class="sheet-btns">
           <button type="button" class="btn b-ghost" id="btnSheetLink">Task sheet link for students</button>
           <button type="button" class="btn b-teal" id="btnSheetScan">Scan the student’s code</button>
@@ -1620,7 +1630,7 @@ function newRecord() {
     id: uid(), name: "", date: todayISO(), profileId: $("#profileSel") ? $("#profileSel").value || APP_PROFILE : APP_PROFILE,
     attempt: 1, audio: null, english: "", ipa: "", ipaManual: false,
     conf: [], stats: null, levels: {}, levelSrc: {}, evidence: {}, evidenceSrc: {}, subs: {}, subSrc: {},
-    well: "", improve: "", fbAuto: true, saved: false, num: "", sig: "", signed: ""
+    well: "", improve: "", fbAuto: true, saved: false, num: "", sig: "", signed: "", p2: null, p2o: ""
   };
 }
 
@@ -3140,7 +3150,7 @@ function pdOne(g, r, D, gi) {
     lb("Student acknowledgement of assessment outcome") + box("", "tall") +
     lb("Student name, signature and date") + box(esc(r.name || ""), "tall") +
     "</section>";
-  return '<div class="pd-doc">' + cover + ck + after + out + "</div>";
+  return '<div class="pd-doc">' + cover + ck + (gi ? "" : sheetP2Print(r)) + after + out + "</div>";
 }
 function reportHTML(r) { return pdReshape(reportHTML0(r), r); }
 /* footer and page numbers in the page margins, like the assessment document */
@@ -3241,6 +3251,35 @@ function renderList() {
    ========================================================= */
 const SHEET_CODE = ((PRINT_DOCS[0] && PRINT_DOCS[0].f1) || "").replace(/^Document (title|filename):\s*/i, "").trim();
 const SHEET_URL = location.href.split("#")[0].split("?")[0].replace(/\.html?$/i, "") + "_student.html";
+const SHEET_P2 = {"html": "<h2>Part 2: Review your performance<\/h2>\n<p>To complete this part of the assessment, answer the following 3 questions.<\/p>\n<p>After completing the questions, talk to your teacher/assessor about your performance. Your teacher/assessor will give you some feedback about your performance.<\/p>\n<div class=\"q2\" id=\"q2_0\" data-q=\"0\"><\/div>\n<div class=\"q2\" id=\"q2_1\" data-q=\"1\"><\/div>\n<div class=\"q2\" id=\"q2_2\" data-q=\"2\"><\/div>\n<p>Now talk to your teacher/assessor about your answers<\/p>", "qs": [{"q": "What did you <strong>do well<\/strong> in the role play? Choose the 3 that you did the best.", "qt": "What did you do well in the role play? Choose the 3 that you did the best.", "n": 3, "opts": ["Started the conversation", "Asked questions", "Answered questions", "Was friendly and not too formal", "Used clear pronunciation", "Used appropriate body language", "Used vocabulary to express myself", "Used grammar to express myself"], "other": -1, "cap": "Table 2 Multiple choice", "num": 1}, {"q": "What do you think you <strong>need to improve<\/strong>? Choose the 3 you most want to improve.", "qt": "What do you think you need to improve? Choose the 3 you most want to improve.", "n": 3, "opts": ["Starting the conversation", "Asking questions", "Answering questions", "Being friendly and not too formal", "Using clear pronunciation", "Using appropriate body language", "Using vocabulary to express myself", "Using grammar to express myself"], "other": -1, "cap": "Table 3 Multiple choice", "num": 2}, {"q": "<strong>What can you do to improve<\/strong> your speaking performance? Choose 2 relevant strategies.", "qt": "What can you do to improve your speaking performance? Choose 2 relevant strategies.", "n": 2, "opts": ["Practise speaking English during my lesson.", "Practise speaking English outside my lesson time.", "Ask someone you know, with good English, to help you.", "Join a pronunciation practice or a conversation club.", "Keep a list of new vocabulary and try to learn new words every day.", "Record yourself speaking English on your phone and listen back to your performance.", "Find good English learning websites, apps or videos on YouTube.", "Other. Please explain"], "other": 7, "cap": "Table 4 Multiple choice", "num": 3}]};
+function sheetP2Ans(r, i) { const q = SHEET_P2.qs[i]; return ((r.p2 && r.p2[i]) || []).filter(k => q.opts[k] !== undefined).map(k => k === q.other ? "Other: " + (r.p2o || "") : q.opts[k].replace(/[.]$/, "")); }
+function sheetP2Text(r) { return "Part 2 answers: " + SHEET_P2.qs.map((q, i) => q.num + ". " + sheetP2Ans(r, i).join("; ") + ".").join(" "); }
+function sheetP2Auto(r) {
+  const prof = profileById(r.profileId);
+  (prof.criteria || []).forEach(c => {
+    if (!c.subs || !c.subs.some(sb => sb.id === "p2")) return;
+    r.subs[c.id] = r.subs[c.id] || {};
+    if (r.subSrc[c.id + ".p2"] !== "teacher") { r.subs[c.id].p2 = true; r.subSrc[c.id + ".p2"] = "auto"; }
+    if (r.evidenceSrc[c.id] !== "teacher" || !r.evidence[c.id]) { r.evidence[c.id] = sheetP2Text(r); r.evidenceSrc[c.id] = "auto"; }
+  });
+}
+function sheetP2HTML(r) {
+  if (!r || !r.p2) return "";
+  return '<div class="sheet-p2"><div class="sheet-h">Part 2 answers</div>' + SHEET_P2.qs.map((q, i) => '<div class="sp2q"><b>' + q.num + ". " + esc(q.qt) + "</b><ul>" + sheetP2Ans(r, i).map(t => "<li>" + esc(t) + "</li>").join("") + "</ul></div>").join("") + "</div>";
+}
+/* printout: the Part 2 page of the paper with the student's ticks */
+function sheetP2Print(r) {
+  if (!r || !r.p2) return "";
+  const ON = "☑", OFF = "☐";
+  let h = SHEET_P2.html;
+  SHEET_P2.qs.forEach((q, i) => {
+    const sel = r.p2[i] || [];
+    const rows = q.opts.map((t, k) => { const on = sel.includes(k); return "<tr><td>" + esc(t) + (k === q.other && on && r.p2o ? ' <span class="p2o">' + esc(r.p2o) + "</span>" : "") + '</td><td class="tk' + (on ? " on" : "") + '">' + (on ? ON : OFF) + "</td></tr>"; }).join("");
+    const t = '<ol start="' + q.num + '"><li>' + q.q + '</li></ol><table class="p2t"><thead><tr><th>Answer choices</th><th class="tk">Select ' + q.n + " answers</th></tr></thead><tbody>" + rows + "</tbody></table>" + (q.cap ? '<div class="pd-cap">' + esc(q.cap) + "</div>" : "");
+    h = h.split('<div class="q2" data-q="' + i + '" id="q2_' + i + '"></div>').join(t).split('<div class="q2" id="q2_' + i + '" data-q="' + i + '"></div>').join(t);
+  });
+  return '<section class="pd pd-p2" style="page:auto">' + h + "</section>";
+}
 const SHEET = {stream: null, timer: null, canvas: document.createElement("canvas"), last: "", lastAt: 0};
 function sheetSvg(code, cls) {
   if (!code) return "";
@@ -3253,7 +3292,7 @@ function sheetSigHTML(r) { return r && r.sig ? sheetSvg(r.sig, "pd-sigimg") + '<
 function sheetRender() {
   const b = $("#sheetSigned"); if (!b || !cur) return;
   if (!cur.sig) { b.hidden = true; b.innerHTML = ""; return; }
-  b.innerHTML = '<span class="who">Signed by ' + esc(cur.name || "") + (cur.num ? " (" + esc(cur.num) + ")" : "") + "</span>" + sheetSvg(cur.sig) + "<span>" + esc(sheetDate(cur)) + '</span><button type="button" class="btn b-ghost" id="btnSheetRemove">Remove signature</button>';
+  b.innerHTML = '<span class="who">Signed by ' + esc(cur.name || "") + (cur.num ? " (" + esc(cur.num) + ")" : "") + "</span>" + sheetSvg(cur.sig) + "<span>" + esc(sheetDate(cur)) + '</span><button type="button" class="btn b-ghost" id="btnSheetRemove">Remove task sheet</button>' + sheetP2HTML(cur);
   b.hidden = false;
 }
 const sheetNorm = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[’'`.\-]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -3280,13 +3319,14 @@ function sheetApply(text) {
     else { r = newRecord(); r.profileId = cur.profileId; r.date = cur.date || todayISO(); records.push(r); }
   }
   r.name = r.name || String(d.n || "").trim(); r.num = String(d.id || r.num || "").trim(); r.sig = d.g; r.signed = d.f || new Date().toISOString(); r.saved = false;
+  if (Array.isArray(d.p)) { r.p2 = d.p.map(a => Array.isArray(a) ? a.filter(k => Number.isInteger(k)) : []); r.p2o = String(d.o || "").slice(0, 300); sheetP2Auto(r); }
   if (r !== cur) loadRecord(r); else { $("#studentName").value = r.name; $("#studentNum").value = r.num; $("#studentName").classList.remove("needname"); }
-  sheetRender(); renderList(); persistSoon();
+  sheetRender(); renderList(); if (typeof renderGrid === "function") renderGrid(); persistSoon();
   return "";
 }
 function sheetDone(err) {
   if (err) { setStatus("#sheetMsg", err, "warn"); return; }
-  setStatus("#sheetMsg", "Signed task sheet added for " + (cur.name || "the student") + ".", "ok");
+  setStatus("#sheetMsg", "Signed task sheet" + (cur.p2 ? " and Part 2 answers" : "") + " added for " + (cur.name || "the student") + ".", "ok");
   sheetStop();
   try { const ac = new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + .12); } catch (e) {}
 }
@@ -3347,7 +3387,7 @@ $("#btnSheetLink").addEventListener("click", () => {
   $("#sheetLinkQr").innerHTML = q.createSvgTag({cellSize: 4, margin: 2, scalable: true}); $("#sheetLinkUrl").textContent = SHEET_URL; box.hidden = false;
 });
 $("#btnSheetCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(SHEET_URL); $("#btnSheetCopy").textContent = "Copied"; } catch (e) { $("#btnSheetCopy").textContent = "Copy failed"; } setTimeout(() => { $("#btnSheetCopy").textContent = "Copy link"; }, 2000); });
-document.addEventListener("click", e => { if (e.target && e.target.id === "btnSheetRemove" && cur) { cur.sig = ""; cur.signed = ""; cur.saved = false; sheetRender(); persistSoon(); setStatus("#sheetMsg", "Signature removed.", ""); } });
+document.addEventListener("click", e => { if (e.target && e.target.id === "btnSheetRemove" && cur) { cur.sig = ""; cur.signed = ""; cur.p2 = null; cur.p2o = ""; cur.saved = false; sheetRender(); persistSoon(); setStatus("#sheetMsg", "Task sheet removed.", ""); } });
 $("#studentNum").addEventListener("input", () => { if (cur) { cur.num = $("#studentNum").value.trim(); cur.saved = false; persistSoon(); } });
 
 function loadRecord(r) {
