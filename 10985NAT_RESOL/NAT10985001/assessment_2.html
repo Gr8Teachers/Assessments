@@ -3545,7 +3545,6 @@ function pdNat22(g, r, D, gi) {
     lab("Unit code and name", "big") + box(unit) + lab("Qualification/Course code and name", "big") + box(qual) +
     '<div class="pd-h">Student details</div>' +
     lab("Student number") + box("", "tall") + lab("Student name") + box(esc(r.name || ""), "tall") +
-    '<div class="pd-det">' + detail.map(x => '<div><div class="pd-lab">' + esc(x[0]) + "</div>" + box(x[1]) + "</div>").join("") + "</div>" +
     '<div class="pd-h">Assessment declaration</div>' +
     '<div class="pd-p">This assessment is my original work and has not been:</div><ul class="pd-ul"><li>plagiarised or copied from any source without providing due acknowledgement.</li><li>written for me by any other person except where such collaboration has been authorised by the Teacher/Assessor concerned.</li></ul>' +
     lab("Student signature and date") + box("", "tall") + "</section>";
@@ -3631,7 +3630,6 @@ function pdOne(g, r, D, gi) {
     '<div class="' + (P ? "pd-t2" : "pd-h") + '">Student details</div>' +
     lab("Student name", P ? "big" : "") + box(esc(r.name || ""), "tall") +
     lab(P ? "Student name and number" : "Student number", P ? "big" : "") + box("", "tall") +
-    '<div class="pd-det">' + detail.map(x => '<div><div class="pd-lab">' + esc(x[0]) + "</div>" + box(x[1]) + "</div>").join("") + "</div>" +
     "</section>";
   const ck = '<section class="pd pd-ck ' + (P ? "pj" : "sk") + '" style="page:' + pgL + '">' +
     '<div class="' + (P ? "pd-t2" : "pd-h") + '">' + esc(ckHead) + "</div>" + intro +

@@ -3451,7 +3451,6 @@ function pdOne(g, r, D, gi) {
     '<div class="' + (P ? "pd-t2" : "pd-h") + '">Student details</div>' +
     lab("Student name", P ? "big" : "") + box(esc(r.name || ""), "tall") +
     lab(P ? "Student name and number" : "Student number", P ? "big" : "") + box("", "tall") +
-    '<div class="pd-det">' + detail.map(x => '<div><div class="pd-lab">' + esc(x[0]) + "</div>" + box(x[1]) + "</div>").join("") + "</div>" +
     "</section>";
   const ck = '<section class="pd pd-ck ' + (P ? "pj" : "sk") + '" style="page:' + pgL + '">' +
     '<div class="' + (P ? "pd-t2" : "pd-h") + '">' + esc(ckHead) + "</div>" + intro +
