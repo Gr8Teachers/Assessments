@@ -770,7 +770,7 @@ function autoComments(r) {
   const second = ALLQ.some(q => redone(r, q));
   if (!wrong.length && second) return "Well done. In your second attempt you corrected your answers, and now all the questions are correct.";
   if (!wrong.length) return (ASMT.wellDone || "Well done. You answered all the questions correctly.");
-  return "You answered " + s.qs + " of " + s.qn + " questions correctly. Please review: " + wrong.join("; ") + ". Read the text again and check the information carefully.";
+  return "You answered " + s.qs + " of " + s.qn + " questions correctly. Please review: " + wrong.join("; ") + ". Listen to the recording again and check the information carefully.";
 }
 function renderOutcome() {
   if (!cur) { $("#outBox").innerHTML = '<p class="hint">Choose or scan a student.</p>'; return; }
