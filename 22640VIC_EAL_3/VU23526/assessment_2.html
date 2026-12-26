@@ -98,6 +98,9 @@ main .card{scroll-margin-top:calc(var(--topH,170px) + 12px)!important}
 #studentName,#teacherName{font-size:1rem;font-weight:400}
 #sec1 .row{align-items:flex-end}
 #sec1 .field input{height:48px;min-height:48px;box-sizing:border-box}
+.field input[type=date]{-webkit-appearance:none;appearance:none;text-align:left;line-height:normal;padding-top:0;padding-bottom:0;height:48px;min-height:48px}
+.field input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+.field input[type=date]::-webkit-datetime-edit{padding:0}
 #studentName::placeholder,#teacherName::placeholder{font-style:italic;font-weight:400;font-size:1rem;color:#6B7378;opacity:1}
 .needname{outline:3px solid var(--amber)!important}
 
