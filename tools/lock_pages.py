@@ -24,7 +24,7 @@ b64 = lambda b: base64.b64encode(b).decode()
 
 def key(pw):
     pw = re.sub(r"[\s-]", "", pw).lower()
-    if len(pw) < 12: sys.exit("Password missing or too short (12 letters or more).")
+    if not pw: sys.exit("Password missing.")
     return PBKDF2HMAC(SHA256(), 32, SALT, ITER).derive(pw.encode())
 
 def pages():
