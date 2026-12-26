@@ -104,6 +104,7 @@ input[readonly]{background:#E7F7F9}
 .q2.todo{outline:3px solid #8B0000;outline-offset:6px;border-radius:6px}
 .q2 .qmsg{color:#8B0000;font-weight:700;min-height:0;margin:.2rem 0 0}
 .backbtn{margin:0 0 .8rem}
+.p2note{background:#FFF8E1;border-left:6px solid #2E808E;border-radius:10px;padding:.7rem .9rem;margin:0 0 .7rem;font-size:1rem;line-height:1.45}.p2note b{color:#0B3F47}
 .q2 .opt[aria-pressed="true"] .l::after{content:none}
 </style>
 </head>
@@ -181,7 +182,7 @@ input[readonly]{background:#E7F7F9}
 <p>20 minutes preparation time, less than 5 minutes role-play time.</p>
 
     </div>
-    <button type="button" class="btn big" id="btnPart2">Part 2</button><p class="msg" id="p1Msg" role="status"></p>
+    <div class="p2note"><b>Finish Part 1 first.</b> Go to Part 2 when your role play is finished.</div><button type="button" class="btn big" id="btnPart2">Part 2</button><p class="msg" id="p1Msg" role="status"></p>
     </div>
     <div id="page2" hidden>
     <button type="button" class="btn ghost backbtn" id="btnPart1">Back to Part 1</button>
