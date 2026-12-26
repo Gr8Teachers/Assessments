@@ -94,7 +94,7 @@ input.blank:focus{outline:3px solid #2E808E;border-color:#2E808E}input.blank:dis
 .bigword{display:block;font-size:2rem;font-weight:700;color:#0B3F47;letter-spacing:.02em;margin:.1rem 0 .2rem}
 .blrow.col .blwrap{flex:1 1 auto;min-width:0}.st.bigit{font-size:1.7rem;font-weight:700;color:#0B3F47;letter-spacing:.08em}
 .opt.withimg span:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}.optimg{display:block;max-width:200px;max-height:130px;width:auto;height:auto;border-radius:6px}
-.drawpad{display:block;width:100%;aspect-ratio:5/3;touch-action:none;cursor:crosshair}.drawwrap::after{display:none}
+.dpadd{margin-top:.5rem}.drawpad{display:block;width:100%;aspect-ratio:5/3;touch-action:none;cursor:crosshair}.drawwrap::after{display:none}
 .gridwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.dgrid{border-collapse:collapse;font-size:.82rem;width:100%}.dgrid th,.dgrid td{border:1px solid #DCEBEE;padding:2px;text-align:center}.dgrid th{background:#E7F7F9;color:#0B3F47;font-weight:700;white-space:nowrap;padding:4px 5px}.dgrid tr>th:first-child{position:sticky;left:0;z-index:1;box-shadow:2px 0 0 #DCEBEE}.gcell{width:100%;min-width:3.6rem;height:2.3rem;border:0;background:#fff;font:inherit;font-size:.8rem;color:#0B3F47;border-radius:4px;cursor:pointer}.gcell.g1{background:#8CDBE5;font-weight:700}.gcell.g2{background:#EBEBEB;text-decoration:line-through;color:#8B0000}
 </style>
 </head>
@@ -160,7 +160,7 @@ const PARTS = [
   "qs": [
    {
     "id": "1.1",
-    "type": "draw",
+    "type": "draw", "more": true,
     "n": "1",
     "text": "Task 1: Write your name with your finger.",
     "heads": [
@@ -256,40 +256,52 @@ function sigDecode(code) {
 }
 /* ---------- finger-writing boxes (question type "draw") ----------
    Strokes are kept as points on a 200 x 120 grid (2 writing lines), packed as bytes (255 = new stroke), base64url. */
-function dpEncode(strokes) {
-  const dist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy; if (!L) return Math.hypot(p[0] - a[0], p[1] - a[1]); const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+function dpLines(id) { return DPL[id] || 2; }
+function dpEncode(strokes, L) {
+  L = L || 2;
+  const dist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], Q = dx * dx + dy * dy; if (!Q) return Math.hypot(p[0] - a[0], p[1] - a[1]); const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / Q)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
   const rdp = (pts, e) => { if (pts.length < 3) return pts; let m = 0, k = 0; for (let i = 1; i < pts.length - 1; i++) { const d = dist(pts[i], pts[0], pts[pts.length - 1]); if (d > m) { m = d; k = i; } } return m > e ? rdp(pts.slice(0, k + 1), e).slice(0, -1).concat(rdp(pts.slice(k), e)) : [pts[0], pts[pts.length - 1]]; };
+  const maxY = 60 * L - 1, budget = L <= 2 ? 380 : 260 + 60 * L;
   let e = 0.5, out;
   do {
-    out = strokes.filter(st => st.length).map(st => rdp(st.map(q => [Math.max(0, Math.min(199, Math.round(q[0] / 2))), Math.max(0, Math.min(119, Math.round(q[1] / 2)))]), e));
+    out = strokes.filter(st => st.length).map(st => rdp(st.map(q => [Math.max(0, Math.min(199, Math.round(q[0] / 2))), Math.max(0, Math.min(maxY, Math.round(q[1] / 2)))]), e));
     e += 0.3;
-  } while (out.reduce((n, st) => n + st.length, 0) > 380 && e < 8);
+  } while (out.reduce((n, st) => n + st.length, 0) > budget && e < 10);
   const bytes = [];
   out.forEach((st, i) => { if (i) bytes.push(255); st.forEach(q => bytes.push(q[0], q[1])); });
   if (!bytes.length) return "";
-  return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return (L !== 2 ? "L" + L + "." : "") + btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+function dpLinesOf(code) { const m = /^L(\d)\./.exec(String(code || "")); return m ? +m[1] : 2; }
 function dpDecode(code) {
   try {
-    const bin = atob(String(code).replace(/-/g, "+").replace(/_/g, "/")), st = [[]];
+    const bin = atob(String(code).replace(/^L\d\./, "").replace(/-/g, "+").replace(/_/g, "/")), st = [[]];
     for (let i = 0; i < bin.length; i++) { const c = bin.charCodeAt(i); if (c === 255) { st.push([]); continue; } st[st.length - 1].push([c * 2, bin.charCodeAt(++i) * 2]); }
     return st.filter(x => x.length);
   } catch (e) { return []; }
 }
-const DP = {}; let DPCUR = null;
+const DP = {}, DPL = {}; let DPCUR = null;
 function dpDraw(c) {
-  const st = DP[c.dataset.dp] || [], g = c.getContext("2d"), k = c.width / 400;
+  const id = c.dataset.dp, st = DP[id] || [], g = c.getContext("2d"), k = c.width / 400, L = dpLines(id);
   g.clearRect(0, 0, c.width, c.height);
-  [96, 206].forEach(y => { /* two writing lines: solid line to write on, dashed line for the top of small letters */
+  for (let i = 0; i < L; i++) { const y = 96 + 110 * i; /* writing lines: solid line to write on, dashed line for the top of small letters */
     g.setLineDash([]); g.strokeStyle = "#8CDBE5"; g.lineWidth = 2 * k; g.beginPath(); g.moveTo(12 * k, y * k); g.lineTo(388 * k, y * k); g.stroke();
     g.setLineDash([5 * k, 6 * k]); g.strokeStyle = "#CFEFF4"; g.lineWidth = 1.2 * k; g.beginPath(); g.moveTo(12 * k, (y - 34) * k); g.lineTo(388 * k, (y - 34) * k); g.stroke();
-  }); g.setLineDash([]);
+  } g.setLineDash([]);
   g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#22272B"; g.lineWidth = 4 * k;
   st.forEach(s => { g.beginPath(); s.forEach((q, i) => i ? g.lineTo(q[0] * k, q[1] * k) : g.moveTo(q[0] * k, q[1] * k)); if (s.length === 1) g.lineTo(s[0][0] * k + .5, s[0][1] * k + .5); g.stroke(); });
 }
-function dpSize(c) { const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = Math.max(1, Math.round(r.width * d)); c.height = Math.max(1, Math.round(r.width * 0.6 * d)); dpDraw(c); }
-function dpInit() { document.querySelectorAll("[data-dp]").forEach(c => { const id = c.dataset.dp; DP[id] = S.ans[id] ? dpDecode(S.ans[id]) : []; dpSize(c); }); }
-function dpPt(c, e) { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * 240]; }
+function dpSize(c) { const L = dpLines(c.dataset.dp); c.style.aspectRatio = "400 / " + (120 * L); const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = Math.max(1, Math.round(r.width * d)); c.height = Math.max(1, Math.round(r.width * 0.3 * L * d)); dpDraw(c); dpAddBtn(c.dataset.dp); }
+function dpAddBtn(id) { const b = document.querySelector('[data-dpadd="' + id + '"]'); if (b) b.hidden = dpLines(id) >= 4; }
+function dpInit() { S.dpl = S.dpl || {}; document.querySelectorAll("[data-dp]").forEach(c => { const id = c.dataset.dp; DP[id] = S.ans[id] ? dpDecode(S.ans[id]) : []; DPL[id] = S.ans[id] ? dpLinesOf(S.ans[id]) : (S.dpl[id] || 2); dpSize(c); }); }
+function dpPt(c, e) { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * 120 * dpLines(c.dataset.dp)]; }
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-dpadd]"); if (!b) return;
+  e.preventDefault(); const id = b.dataset.dpadd, q = ALLQ.find(x => x.id === id); if (!q || locked(q)) return;
+  DPL[id] = Math.min(4, dpLines(id) + 1); S.dpl = S.dpl || {}; S.dpl[id] = DPL[id];
+  if (S.ans[id]) S.ans[id] = dpEncode(DP[id] || [], DPL[id]);
+  save(); const c = document.querySelector('[data-dp="' + id + '"]'); if (c) dpSize(c);
+});
 document.addEventListener("pointerdown", e => {
   const c = e.target.closest && e.target.closest("[data-dp]"); if (!c) return;
   const q = ALLQ.find(x => x.id === c.dataset.dp); if (!q || locked(q)) return;
@@ -299,7 +311,7 @@ document.addEventListener("pointerdown", e => {
 document.addEventListener("pointermove", e => { if (!DPCUR) return; e.preventDefault(); const p = dpPt(DPCUR.c, e), l = DPCUR.st[DPCUR.st.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) { DPCUR.st.push(p); dpDraw(DPCUR.c); } });
 ["pointerup", "pointercancel"].forEach(t => document.addEventListener(t, () => {
   if (!DPCUR) return; const id = DPCUR.c.dataset.dp; DPCUR = null;
-  S.ans[id] = dpEncode(DP[id] || []); const card = document.querySelector('[data-q="' + id + '"]'); if (card) card.classList.remove("todo"); save(); progress();
+  S.ans[id] = dpEncode(DP[id] || [], dpLines(id)); const card = document.querySelector('[data-q="' + id + '"]'); if (card) card.classList.remove("todo"); save(); progress();
 }));
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-dpclear]"); if (!b) return;
@@ -397,7 +409,8 @@ function render() {
         const cur = gridParse(a);
         h += '<div class="gridwrap"><table class="dgrid"><tr><th></th>' + q.cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr>" + q.rows.map((rw, r) => "<tr><th>" + esc(rw) + "</th>" + q.cols.map((c, ci) => { const v = cur[r + "." + ci] || 0; return '<td><button type="button" class="gcell g' + v + '" data-gq="' + q.id + '" data-gr="' + r + '" data-gc="' + ci + '" aria-label="' + esc(c + " " + rw) + '"' + (locked(q) ? " disabled" : "") + ">" + (v ? esc(q.cellText || "✓") : "") + "</button></td>"; }).join("") + "</tr>").join("") + '</table></div><p class="hint" style="margin:.35rem 0 0">' + esc(q.hint || "Tap a box once to write. Tap again to cross it out. Tap a third time to clear it.") + "</p>";
       } else if (q.type === "draw") {
-        h += '<div class="sigwrap drawwrap"><canvas class="drawpad" data-dp="' + q.id + '" aria-label="Writing box. Write with your finger."></canvas><button type="button" class="sigclear" data-dpclear="' + q.id + '">Clear</button></div><p class="hint" style="margin:.35rem 0 0">' + esc(q.hint || "Write with your finger. Press Clear to start again.") + "</p>";
+        if (S.ans[q.id] === "~") h += '<p class="hint">Kept from your first try.</p>'; else
+        h += '<div class="sigwrap drawwrap"><canvas class="drawpad" data-dp="' + q.id + '" aria-label="Writing box. Write with your finger."></canvas><button type="button" class="sigclear" data-dpclear="' + q.id + '">Clear</button></div>' + (q.more ? '<button type="button" class="btn ghost small dpadd" data-dpadd="' + q.id + '">+ Add a line</button>' : "") + '<p class="hint" style="margin:.35rem 0 0">' + esc(q.hint || (q.more ? "Write with your finger. If you need more space, press + Add a line. Press Clear to start again." : "Write with your finger. Press Clear to start again.")) + "</p>";
       } else if (q.type === "gap") {
         h += '<p class="hint" style="margin:-.3rem 0 .3rem">' + esc(q.hint || "Choose the correct word for each sentence.") + "</p>";
         h += q.items.map((it, i) => '<div class="row"><div class="st' + (q.bigItems ? " bigit" : "") + '">' + GAPS(it) + '</div><div class="chips">' + gapOpts(it).map((w, j) => '<button type="button" class="chip" data-i="' + i + '" data-k="' + (j + 1) + '" aria-pressed="' + (a[i] === String(j + 1)) + '">' + esc(w) + "</button>").join("") + "</div></div>").join("");
